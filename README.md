@@ -10,7 +10,7 @@ Chrome 侧边栏 AI 扩展:选中文本即时翻译/总结/提问,整页翻译,�
 
 ## 功能
 
-- **划词气泡**:选中网页文本 → 浮动气泡 → 翻译 / 总结 / 提问,结果在弹层中流式渲染
+- **划词气泡**:选中网页文本 → 浮动气泡 → 翻译 / 提问,交给侧边栏流式渲染
 - **整页翻译**:readability 提取正文段落,逐批翻译并以行内块注入,可一键恢复原文
 - **侧边栏面板**:翻译 / 总结 / 提问(多轮对话)/ 设置四个标签页
 - **流式输出**:SSE 增量渲染,可随时停止
@@ -64,7 +64,7 @@ Ollama 示例:`http://127.0.0.1:11434`;OpenAI 官方:`https://api.openai.com/v1/
 src/
   background.ts      # Service worker:唯一的网关出口,提示词组装 + SSE 流转发
   sidepanel/         # 侧边栏 UI(mdui + penna-markdown)
-  content/           # 划词气泡、弹层、整页翻译、页面上下文提供
+  content/           # 划词气泡、整页翻译、页面上下文提供
   shared/            # 类型、设置、提示词、i18n、网关客户端、流协议
   styles/            # Material Icons 字体
 static/              # manifest、sidepanel.html、图标(不打包,直接拷贝)

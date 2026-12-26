@@ -1,20 +1,16 @@
-// Content script: floating bubble + result popup + page translation + context provider.
-import 'penna-markdown/transformer.css';
+// Content script: selection bubble + page translation + context provider.
 import '../styles/material-icons.css';
 import './style.css';
 
 import { Readability } from '@mozilla/readability';
 import { fmt, resolveLanguage, t } from '../shared/i18n.js';
 import type { ResolvedLanguage } from '../shared/i18n.js';
-import { createMarkdownView } from '../shared/markdown.js';
-import type { MarkdownView } from '../shared/markdown.js';
 import { DEFAULT_SETTINGS, loadSettings } from '../shared/settings.js';
 import { edgePageStream, edgeTargetName, edgeTranslate } from '../shared/edge.js';
 import { chatStream } from '../shared/stream.js';
 import { detectPageTheme } from '../shared/theme.js';
 import { normalizeColor, rgbTripletToHex } from '../shared/theme.js';
 import type { PageTheme } from '../shared/types.js';
-import type { ChatStream } from '../shared/stream.js';
 import type { PageContext, Settings, ToolName } from '../shared/types.js';
 import { PageTranslator } from './page-translate.js';
 
@@ -27,27 +23,12 @@ const TOOLS: { tool: ToolName; icon: string; titleKey: 'tabTranslate' | 'tabAsk'
 
 // --- DOM scaffolding (document scope, .sai- prefixed) ---
 const root = document.createElement('div');
-root.className = 'sai-root penna';
+root.className = 'sai-root';
 root.innerHTML = `
   <div class="sai-bubble" hidden>
     ${TOOLS.map(
       (x) => `<span class="sai-ico" data-tool="${x.tool}" title=""></span>`,
     ).join('')}
-  </div>
-  <div class="sai-popup" hidden>
-    <div class="sai-popup-head">
-      <span class="sai-popup-title"></span>
-      <span class="sai-grow"></span>
-      <span class="sai-ico sai-ico-btn" data-action="copy" title=""></span>
-      <span class="sai-ico sai-ico-btn" data-action="panel" title=""></span>
-      <span class="sai-ico sai-ico-btn" data-action="close" title=""></span>
-    </div>
-    <div class="sai-popup-ask" hidden>
-      <input class="sai-ask-input" type="text" />
-      <span class="sai-ico sai-ico-btn" data-action="send"></span>
-    </div>
-    <div class="sai-popup-body"></div>
-    <p class="sai-popup-status" hidden></p>
   </div>
   <div class="sai-pill" hidden>
     <span class="sai-pill-text"></span>
@@ -92,7 +73,6 @@ function applyPageTheme(): void {
   const dark = resolvedDark();
   root.classList.toggle('sai-dark', dark);
   document.body.classList.toggle('sai-page-dark', dark);
-  mdView?.setDark(dark);
 }
 
 /** Overlay accent follows the page's chosen color; mdui defaults otherwise. */
@@ -139,12 +119,6 @@ function watchPageTheme(): void {
 }
 
 const bubbleEl = root.querySelector<HTMLElement>('.sai-bubble')!;
-const popupEl = root.querySelector<HTMLElement>('.sai-popup')!;
-const popupTitle = root.querySelector<HTMLElement>('.sai-popup-title')!;
-const popupAsk = root.querySelector<HTMLElement>('.sai-popup-ask')!;
-const askInput = root.querySelector<HTMLInputElement>('.sai-ask-input')!;
-const popupBody = root.querySelector<HTMLElement>('.sai-popup-body')!;
-const popupStatus = root.querySelector<HTMLParagraphElement>('.sai-popup-status')!;
 const pillEl = root.querySelector<HTMLElement>('.sai-pill')!;
 const pillText = root.querySelector<HTMLElement>('.sai-pill-text')!;
 const pillBtn = root.querySelector<HTMLElement>('[data-action="pill"]')!;
@@ -160,15 +134,6 @@ function paintI18n(): void {
     el.textContent = spec.icon;
     el.setAttribute('title', t(spec.titleKey, lang));
   }
-  root.querySelector('[data-action="copy"]')!.textContent = 'content_copy';
-  root.querySelector('[data-action="copy"]')!.setAttribute('title', t('copy', lang));
-  root.querySelector('[data-action="panel"]')!.textContent = 'open_in_new';
-  root.querySelector('[data-action="panel"]')!.setAttribute('title', t('openInPanel', lang));
-  root.querySelector('[data-action="close"]')!.textContent = 'close';
-  root.querySelector('[data-action="close"]')!.setAttribute('title', t('close', lang));
-  root.querySelector('[data-action="send"]')!.textContent = 'send';
-  root.querySelector('[data-action="send"]')!.setAttribute('title', t('send', lang));
-  askInput.placeholder = t('askPlaceholder', lang);
 }
 
 let resolveLanguageCache: ResolvedLanguage = 'zh';
@@ -229,43 +194,7 @@ function pageContext(): PageContext {
   };
 }
 
-// --- Popup streaming state ---
-let popupTool: ToolName | null = null;
-let popupRun = 0;
-let popupStream: ChatStream | null = null;
-let popupResultText = '';
-let popupSelection = '';
-let popupQuestion = '';
-let mdView: MarkdownView | null = null;
 let pageTranslator: PageTranslator | null = null;
-
-function ensureMdView(): MarkdownView {
-  if (!mdView) {
-    mdView = createMarkdownView(root, popupBody);
-    mdView.setDark(resolvedDark());
-  }
-  return mdView;
-}
-
-function showPopup(tool: ToolName): void {
-  popupTool = tool;
-  popupRun++;
-  popupEl.hidden = false;
-  popupStatus.hidden = true;
-  popupAsk.hidden = tool !== 'ask';
-  popupTitle.textContent = t(tool === 'translate' ? 'resultTranslate' : 'tabAsk', lang);
-  ensureMdView().renderer.renderFull('');
-  popupResultText = '';
-  positionPopup();
-}
-
-function hidePopup(): void {
-  popupRun++;
-  popupStream?.cancel();
-  popupStream = null;
-  popupEl.hidden = true;
-  popupTool = null;
-}
 
 function positionBubble(rect: DOMRect): void {
   bubbleEl.hidden = false;
@@ -279,107 +208,8 @@ function positionBubble(rect: DOMRect): void {
   bubbleEl.style.top = `${top}px`;
 }
 
-function positionPopup(): void {
-  // Popup anchors under the bubble when visible, else under last rect.
-  if (!bubbleEl.hidden) {
-    const br = bubbleEl.getBoundingClientRect();
-    const pw = popupEl.offsetWidth || 340;
-    let left = br.left;
-    left = Math.max(8, Math.min(left, innerWidth - pw - 8));
-    let top = br.bottom + 8;
-    const ph = Math.min(popupEl.offsetHeight || 200, innerHeight - top - 8);
-    if (top + ph > innerHeight - 8) top = Math.max(8, br.top - ph - 8);
-    popupEl.style.left = `${left}px`;
-    popupEl.style.top = `${top}px`;
-  }
-}
-
-// --- Tool execution ---
-async function runTool(tool: ToolName): Promise<void> {
-  const settings = await loadSettings();
-  if (tool === 'pageTranslate') {
-    void runPageTranslate(settings);
-    return;
-  }
-  popupSelection = currentSelection().text;
-  showPopup(tool);
-  if (tool === 'translate') void runPopupTranslate(settings);
-  // ask waits for the question input
-}
-
-/** Edge first, gateway as fallback. */
-async function runPopupTranslate(settings: Settings): Promise<void> {
-  const view = ensureMdView();
-  view.renderer.renderFull('');
-  popupResultText = '';
-  const run = popupRun;
-  if (settings.translateEngine === 'edge') {
-    try {
-      const outs = await edgeTranslate(
-        [popupSelection],
-        edgeTargetName(settings.translateTarget, document.documentElement.lang),
-      );
-      if (run !== popupRun) return;
-      popupResultText = outs[0] ?? '';
-      view.renderer.renderFull(popupResultText);
-      return;
-    } catch {
-      // gateway fallback below
-    }
-  }
-  popupStream = chatStream('translate', {
-    text: popupSelection,
-    target: settings.translateTarget,
-    context: pageContext(),
-  });
-  bindPopupStream(popupStream);
-}
-
-function bindPopupStream(stream: ChatStream): void {
-  const view = ensureMdView();
-  let acc = '';
-  let pending = '';
-  let queued = false;
-  stream.onChunk((delta) => {
-    acc += delta;
-    pending += delta;
-    popupResultText = acc;
-    if (!queued) {
-      queued = true;
-      requestAnimationFrame(() => {
-        queued = false;
-        const d = pending;
-        pending = '';
-        if (d) view.renderer.append(d);
-      });
-    }
-  });
-  stream.promise
-    .then((full) => {
-      view.renderer.renderFull(full);
-    })
-    .catch((err: unknown) => {
-      popupStatus.textContent = err instanceof Error ? err.message : String(err);
-      popupStatus.hidden = false;
-    });
-}
-
-async function sendPopupQuestion(): Promise<void> {
-  const question = askInput.value.trim();
-  if (!question || popupTool !== 'ask' || popupStream) return;
-  askInput.value = '';
-  popupQuestion = question;
-  popupStream = chatStream('ask', {
-    question,
-    history: [],
-    context: { ...pageContext(), selectedText: popupSelection },
-  });
-  bindPopupStream(popupStream);
-}
-
 // --- Page translation ---
 async function runPageTranslate(settings: Awaited<ReturnType<typeof loadSettings>>): Promise<void> {
-  hidePopup();
   if (!pageTranslator) {
     pageTranslator = new PageTranslator({
       onProgress: (done, total) => {
@@ -435,47 +265,17 @@ function onMouseUp(e: MouseEvent): void {
   selectTimer = setTimeout(() => {
     const { text, rect } = currentSelection();
     if (text.length >= 2 && rect) {
-      popupSelection = text;
-      hidePopup();
       positionBubble(rect);
-    } else if (popupEl.hidden) {
+    } else {
       bubbleEl.hidden = true;
     }
   }, 120);
 }
 
 bubbleEl.addEventListener('click', (e) => {
-  const target = (e.target as HTMLElement).closest<HTMLElement>('[data-tool]');
-  if (target?.dataset.tool) void runTool(target.dataset.tool as ToolName);
-});
-
-popupEl.addEventListener('click', (e) => {
-  const action = (e.target as HTMLElement).closest<HTMLElement>('[data-action]')?.dataset.action;
-  if (!action) return;
-  if (action === 'close') hidePopup();
-  else if (action === 'copy' && popupResultText) {
-    void navigator.clipboard.writeText(popupResultText).then(() => {
-      popupStatus.textContent = t('copied', lang);
-      popupStatus.hidden = false;
-      setTimeout(() => { popupStatus.hidden = true; }, 1500);
-    });
-  } else if (action === 'panel' && popupTool) {
-    void chrome.runtime.sendMessage({
-      type: 'sai-open-panel',
-      tool: popupTool,
-      text: popupSelection,
-      question: popupQuestion,
-    });
-  } else if (action === 'send') {
-    void sendPopupQuestion();
-  }
-});
-
-askInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.isComposing) {
-    e.preventDefault();
-    void sendPopupQuestion();
-  }
+  const tool = (e.target as HTMLElement).closest<HTMLElement>('[data-tool]')?.dataset.tool;
+  if (!tool) return;
+  void chrome.runtime.sendMessage({ type: 'sai-open-panel', tool, text: currentSelection().text });
 });
 
 pillEl.addEventListener('click', (e) => {
@@ -497,7 +297,6 @@ document.addEventListener('keyup', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    hidePopup();
     bubbleEl.hidden = true;
   }
 });

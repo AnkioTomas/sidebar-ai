@@ -16,7 +16,7 @@ void chrome.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true }).catch(
 /** Side panel where available, a dedicated window otherwise (Firefox fallback). */
 async function openPanel(windowId: number): Promise<void> {
   if (chrome.sidePanel) {
-    await chrome.sidePanel.open({ windowId });
+    await chrome.sidePanel.open({ windowId }).catch(() => {});
     return;
   }
   await chrome.windows.create({
@@ -160,12 +160,11 @@ interface AnyMessage {
   payload?: ChatPayloadMap[ToolName];
   text?: string;
   question?: string;
-  tabId?: number;
   texts?: string[];
   to?: string;
 }
 
-chrome.runtime.onMessage.addListener((msg: AnyMessage, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg: AnyMessage, sender, sendResponse) => {
   switch (msg?.type) {
     case 'sai-chat':
       if (msg.requestId && msg.tool && msg.payload) {
@@ -194,17 +193,11 @@ chrome.runtime.onMessage.addListener((msg: AnyMessage, _sender, sendResponse) =>
     case 'sai-open-panel': {
       const pending = {
         tool: msg.tool ?? 'translate',
-        tabId: msg.tabId ?? -1,
         text: msg.text ?? '',
         question: msg.question ?? '',
       };
       void sessionStore.set({ [PENDING_KEY]: pending });
-      void chrome.tabs
-        .query({ active: true, currentWindow: true })
-        .then(([tab]) => {
-          if (tab?.windowId != null) return openPanel(tab.windowId);
-        })
-        .catch(() => {});
+      if (sender.tab?.windowId != null) void openPanel(sender.tab.windowId);
       return;
     }
     default:

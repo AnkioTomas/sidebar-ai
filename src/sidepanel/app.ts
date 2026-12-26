@@ -625,7 +625,7 @@ async function consumePending(): Promise<void> {
   if (!ctxReady) return;
   const stored = await sessionStore.get(PENDING_KEY);
   const pending = stored[PENDING_KEY] as
-    | { tool: ToolName; tabId: number; text: string; question: string }
+    | { tool: ToolName; text: string; question: string }
     | undefined;
   if (!pending) return;
   await sessionStore.remove(PENDING_KEY);

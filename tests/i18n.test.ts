@@ -5,8 +5,8 @@ import type { I18nKey } from '../src/shared/i18n.js';
 const KEYS: I18nKey[] = [
   'tabTranslate', 'tabSummarize', 'tabAsk', 'tabSettings',
   'refresh', 'trInputLabel', 'trInputPlaceholder', 'targetLang', 'langAuto',
-  'btnTranslate', 'btnPageTranslate', 'resultTranslate', 'btnSummarize', 'resultSummary', 'copy', 'copied',
-  'openInPanel', 'close', 'stop', 'askAbout', 'askPlaceholder', 'send', 'clearChat',
+  'btnTranslate', 'btnPageTranslate', 'btnSummarize', 'resultSummary', 'copied',
+  'stop', 'askAbout', 'clearChat',
   'emptyChat', 'confirmClear', 'confirmClearDesc',
   'ok', 'cancel', 'emptyTranslateInput', 'secGateway',
   'tokenLabel', 'modelLabel', 'modelDefault', 'refreshModels', 'modelsUpdated',

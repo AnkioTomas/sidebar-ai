@@ -1,0 +1,197 @@
+/* Content-script UI: bubble, popup, pill, inline translations.
+   Everything lives under .sai- to avoid clashing with host page styles. */
+
+.sai-root {
+  --sai-bg: #ffffff;
+  --sai-fg: #1f1f1f;
+  --sai-fg2: #616161;
+  --sai-border: #e2e2e2;
+  --sai-hover: #f1f3f4;
+  --sai-accent: #0b57d0;
+  --sai-shadow: 0 2px 12px rgba(0, 0, 0, 0.18);
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2147483647;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+.sai-root.sai-dark {
+  --sai-bg: #2e2e2e;
+  --sai-fg: #e8e8e8;
+  --sai-fg2: #aaaaaa;
+  --sai-border: #444444;
+  --sai-hover: #3c3c3c;
+  --sai-accent: #a8c7fa;
+  --sai-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+}
+
+.sai-root [hidden] {
+  display: none !important;
+}
+
+/* Material Icons ligature glyphs (Google icons, no emoji) */
+.sai-ico {
+  font-family: 'Material Icons Outlined', sans-serif;
+  font-weight: normal;
+  font-style: normal;
+  font-size: 20px;
+  line-height: 1;
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: middle;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  color: var(--sai-fg);
+}
+
+/* Floating bubble */
+.sai-bubble {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: var(--sai-bg);
+  border: 1px solid var(--sai-border);
+  box-shadow: var(--sai-shadow);
+  pointer-events: auto;
+}
+
+.sai-bubble .sai-ico {
+  padding: 6px;
+  border-radius: 999px;
+}
+
+.sai-bubble .sai-ico:hover {
+  background: var(--sai-hover);
+  color: var(--sai-accent);
+}
+
+/* Result popup */
+.sai-popup {
+  position: fixed;
+  width: 340px;
+  max-width: calc(100vw - 16px);
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: var(--sai-bg);
+  border: 1px solid var(--sai-border);
+  box-shadow: var(--sai-shadow);
+  pointer-events: auto;
+  overflow: hidden;
+}
+
+.sai-popup-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--sai-border);
+}
+
+.sai-popup-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sai-fg);
+}
+
+.sai-grow {
+  flex: 1;
+}
+
+.sai-ico-btn {
+  padding: 4px;
+  border-radius: 6px;
+  font-size: 18px;
+  color: var(--sai-fg2);
+}
+
+.sai-ico-btn:hover {
+  background: var(--sai-hover);
+  color: var(--sai-accent);
+}
+
+.sai-popup-ask {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--sai-border);
+}
+
+.sai-ask-input {
+  flex: 1;
+  border: 1px solid var(--sai-border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 13px;
+  font-family: inherit;
+  background: transparent;
+  color: var(--sai-fg);
+  outline: none;
+}
+
+.sai-ask-input:focus {
+  border-color: var(--sai-accent);
+}
+
+.sai-popup-body {
+  overflow-y: auto;
+  padding: 10px 12px;
+  font-size: 14px;
+  color: var(--sai-fg);
+}
+
+.sai-popup-body:empty {
+  display: none;
+}
+
+.sai-popup-status {
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--sai-fg2);
+  border-top: 1px solid var(--sai-border);
+}
+
+/* Page-translate progress pill */
+.sai-pill {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--sai-bg);
+  border: 1px solid var(--sai-border);
+  box-shadow: var(--sai-shadow);
+  pointer-events: auto;
+  font-size: 13px;
+  color: var(--sai-fg);
+}
+
+.sai-pill .sai-ico-btn {
+  font-size: 16px;
+}
+
+/* Inline translation blocks (live in the page body, outside .sai-root) */
+.sai-trans {
+  color: var(--sai-accent, #0b57d0);
+  opacity: 0.92;
+}
+
+body.sai-page-dark .sai-trans {
+  color: var(--sai-accent, #a8c7fa);
+}
+
+body.sai-trans-hidden .sai-trans {
+  display: none;
+}

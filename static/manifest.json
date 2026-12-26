@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Sidebar AI",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Translate, summarize and ask about any page through your local OpenAI-compatible gateway.",
   "icons": {
     "16": "icons/icon16.png",

@@ -2,7 +2,7 @@
 // One MV3 package serves Chrome / Edge / Opera / Brave (Chromium) and Firefox
 // (the manifest carries browser_specific_settings.gecko).
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 const root = import.meta.dirname;
@@ -19,4 +19,8 @@ mkdirSync(outDir, { recursive: true });
 const zipPath = path.join(outDir, `${name}.zip`);
 execFileSync('zip', ['-r', '-q', '-X', zipPath, '.', '-x', '*.map', 'logo.png'], { cwd: extDir });
 
-console.log(`packed ${zipPath} (${(readFileSync(zipPath).length / 1024).toFixed(0)} KB)`);
+// Firefox installs the same MV3 package as an .xpi; AMO accepts either name.
+const xpiPath = path.join(outDir, `${name}.xpi`);
+cpSync(zipPath, xpiPath);
+
+console.log(`packed ${zipPath} + ${xpiPath} (${(readFileSync(zipPath).length / 1024).toFixed(0)} KB)`);

@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-CN" class="mdui-theme-auto">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sidebar AI</title>
+    <link rel="stylesheet" href="../sidepanel/index.css" />
+  </head>
+  <body>
+    <div id="app" class="penna">
+      <div id="contextCard" class="ctx-card">
+        <div class="ctx-head">
+          <img id="ctxFavicon" width="16" height="16" alt="" hidden />
+          <span id="ctxTitle" class="ctx-title"></span>
+          <div class="grow"></div>
+          <mdui-button-icon id="ctxRefreshBtn" icon="refresh--outlined" data-i18n-title="refresh"></mdui-button-icon>
+        </div>
+        <div id="ctxUrl" class="ctx-url"></div>
+        <div id="ctxSelected" class="ctx-selected" hidden>
+          <mdui-icon name="format_quote--outlined"></mdui-icon>
+          <span id="ctxSelectedText"></span>
+        </div>
+      </div>
+
+      <mdui-tabs id="tabs" value="translate">
+        <mdui-tab value="translate" data-i18n-title="tabTranslate"><mdui-icon name="translate--outlined"></mdui-icon></mdui-tab>
+        <mdui-tab value="summarize" data-i18n-title="tabSummarize"><mdui-icon name="sticky_note_2--outlined"></mdui-icon></mdui-tab>
+        <mdui-tab value="ask" data-i18n-title="tabAsk"><mdui-icon name="forum--outlined"></mdui-icon></mdui-tab>
+        <mdui-tab value="settings" data-i18n-title="tabSettings"><mdui-icon name="settings--outlined"></mdui-icon></mdui-tab>
+
+        <mdui-tab-panel slot="panel" value="translate">
+          <div class="panel-body">
+            <mdui-text-field id="trInput" rows="4" clearable data-i18n-label="trInputLabel" data-i18n-placeholder="trInputPlaceholder"></mdui-text-field>
+            <mdui-select id="trTarget" data-i18n-label="targetLang">
+              <mdui-menu-item value="auto" data-i18n="langAuto">自动</mdui-menu-item>
+              <mdui-menu-item value="English">English</mdui-menu-item>
+              <mdui-menu-item value="简体中文">简体中文</mdui-menu-item>
+              <mdui-menu-item value="繁體中文">繁體中文</mdui-menu-item>
+              <mdui-menu-item value="日本語">日本語</mdui-menu-item>
+              <mdui-menu-item value="한국어">한국어</mdui-menu-item>
+              <mdui-menu-item value="Français">Français</mdui-menu-item>
+              <mdui-menu-item value="Deutsch">Deutsch</mdui-menu-item>
+              <mdui-menu-item value="Español">Español</mdui-menu-item>
+              <mdui-menu-item value="Português">Português</mdui-menu-item>
+              <mdui-menu-item value="Русский">Русский</mdui-menu-item>
+            </mdui-select>
+            <mdui-button id="trBtn" variant="filled" style="width: 100%" data-i18n="btnTranslate">翻译</mdui-button>
+            <mdui-button id="trPageBtn" variant="tonal" icon="language" style="width: 100%" data-i18n="btnPageTranslate">全文翻译</mdui-button>
+            <div id="trResult" class="result-card" hidden>
+              <div class="result-head">
+                <mdui-icon name="translate--outlined"></mdui-icon>
+                <span class="result-title" data-i18n="resultTranslate">翻译结果</span>
+                <div class="grow"></div>
+                <mdui-button-icon class="copy-btn" icon="content_copy--outlined" data-i18n-title="copy"></mdui-button-icon>
+              </div>
+              <div id="trOut" class="result-body"></div>
+            </div>
+            <p id="trStatus" class="status" hidden></p>
+          </div>
+        </mdui-tab-panel>
+
+        <mdui-tab-panel slot="panel" value="summarize">
+          <div class="panel-body">
+            <mdui-button id="sumBtn" variant="filled" style="width: 100%" data-i18n="btnSummarize">总结</mdui-button>
+            <div id="sumResult" class="result-card" hidden>
+              <div class="result-head">
+                <mdui-icon name="sticky_note_2--outlined"></mdui-icon>
+                <span class="result-title" data-i18n="resultSummary">总结结果</span>
+                <div class="grow"></div>
+                <mdui-button-icon class="copy-btn" icon="content_copy--outlined" data-i18n-title="copy"></mdui-button-icon>
+              </div>
+              <div id="sumOut" class="result-body"></div>
+            </div>
+            <p id="sumStatus" class="status" hidden></p>
+          </div>
+        </mdui-tab-panel>
+
+        <mdui-tab-panel slot="panel" value="ask">
+          <div class="ask-toolbar">
+            <span class="ask-ctx-label" data-i18n="askAbout">关于当前页面</span>
+            <div class="grow"></div>
+            <mdui-button-icon id="askClearBtn" icon="delete_sweep--outlined" data-i18n-title="clearChat"></mdui-button-icon>
+          </div>
+          <div id="chatList" class="chat-list" hidden></div>
+          <div id="chatEmpty" class="empty">
+            <mdui-icon name="forum--outlined"></mdui-icon>
+            <p data-i18n="emptyChat">就当前页面提問</p>
+          </div>
+          <div class="chat-input">
+            <mdui-text-field id="askInput" autosize max-rows="6" data-i18n-placeholder="askPlaceholder"></mdui-text-field>
+            <mdui-button-icon id="askSendBtn" icon="send--outlined" data-i18n-title="send"></mdui-button-icon>
+          </div>
+        </mdui-tab-panel>
+
+
+        <mdui-tab-panel slot="panel" value="settings">
+          <div class="panel-body">
+            <mdui-card class="set-card">
+            <div class="set-card-head">
+              <mdui-icon name="lan--outlined"></mdui-icon>
+              <span data-i18n="secGateway">网关</span>
+            </div>
+            <div class="set-card-body">
+            <mdui-text-field id="setApiUrl" type="url" data-i18n-label="apiUrlLabel" data-i18n-helper="apiUrlHelper" data-i18n-placeholder="apiUrlPlaceholder"></mdui-text-field>
+            <mdui-text-field id="setToken" type="password" clearable data-i18n-label="tokenLabel"></mdui-text-field>
+            <mdui-select id="setModel" data-i18n-label="modelLabel">
+              <mdui-menu-item value="" data-i18n="modelDefault">网关默认</mdui-menu-item>
+            </mdui-select>
+            <mdui-button id="setModelsBtn" variant="text" icon="refresh--outlined" data-i18n="refreshModels">刷新模型列表</mdui-button>
+            <mdui-select id="setEngine" data-i18n-label="engineLabel">
+              <mdui-menu-item value="edge" data-i18n="engineEdge">Edge 直连</mdui-menu-item>
+              <mdui-menu-item value="ai" data-i18n="engineAi">AI 网关</mdui-menu-item>
+            </mdui-select>
+            </div>
+            </mdui-card>
+
+            <mdui-card class="set-card">
+            <div class="set-card-head">
+              <mdui-icon name="palette--outlined"></mdui-icon>
+              <span data-i18n="secAppearance">外观</span>
+            </div>
+            <div class="set-card-body">
+            <mdui-select id="setTheme" data-i18n-label="themeLabel">
+              <mdui-menu-item value="auto" data-i18n="themeFollowPage">跟随页面</mdui-menu-item>
+              <mdui-menu-item value="light" data-i18n="themeLight">浅色</mdui-menu-item>
+              <mdui-menu-item value="dark" data-i18n="themeDark">深色</mdui-menu-item>
+            </mdui-select>
+            <mdui-select id="setLang" data-i18n-label="langLabel">
+              <mdui-menu-item value="auto" data-i18n="langAuto">自动</mdui-menu-item>
+              <mdui-menu-item value="zh">简体中文</mdui-menu-item>
+              <mdui-menu-item value="en">English</mdui-menu-item>
+            </mdui-select>
+            <div class="set-row">
+              <span data-i18n="popupLabel">选词弹窗</span>
+              <mdui-switch id="setPopup"></mdui-switch>
+            </div>
+            <mdui-select id="setPageMode" data-i18n-label="pageModeLabel">
+              <mdui-menu-item value="bilingual" data-i18n="pageModeBilingual">双语对照</mdui-menu-item>
+              <mdui-menu-item value="replace" data-i18n="pageModeReplace">替换原文</mdui-menu-item>
+            </mdui-select>
+            </div>
+            </mdui-card>
+
+            <mdui-card class="set-card">
+            <div class="set-card-head">
+              <mdui-icon name="bolt--outlined"></mdui-icon>
+              <span data-i18n="secPrompts">快捷提示词</span>
+            </div>
+            <div class="set-card-body set-prompts">
+            <mdui-collapse id="promptCollapse">
+              <mdui-collapse-item>
+                <mdui-button slot="header" variant="text" data-i18n="promptTranslate">翻译</mdui-button>
+                <div class="prompt-edit" data-tool="translate">
+                  <mdui-text-field rows="4" data-i18n-label="promptSystem"></mdui-text-field>
+                  <mdui-text-field rows="8" data-i18n-label="promptUser"></mdui-text-field>
+                  <mdui-button variant="text" class="prompt-reset" icon="restart_alt" data-i18n="resetPrompt">恢复默认</mdui-button>
+                </div>
+              </mdui-collapse-item>
+              <mdui-collapse-item>
+                <mdui-button slot="header" variant="text" data-i18n="promptSummarize">总结</mdui-button>
+                <div class="prompt-edit" data-tool="summarize">
+                  <mdui-text-field rows="4" data-i18n-label="promptSystem"></mdui-text-field>
+                  <mdui-text-field rows="8" data-i18n-label="promptUser"></mdui-text-field>
+                  <mdui-button variant="text" class="prompt-reset" icon="restart_alt" data-i18n="resetPrompt">恢复默认</mdui-button>
+                </div>
+              </mdui-collapse-item>
+              <mdui-collapse-item>
+                <mdui-button slot="header" variant="text" data-i18n="promptAsk">提问</mdui-button>
+                <div class="prompt-edit" data-tool="ask">
+                  <mdui-text-field rows="4" data-i18n-label="promptSystem"></mdui-text-field>
+                  <mdui-text-field rows="8" data-i18n-label="promptUser"></mdui-text-field>
+                  <mdui-button variant="text" class="prompt-reset" icon="restart_alt" data-i18n="resetPrompt">恢复默认</mdui-button>
+                </div>
+              </mdui-collapse-item>
+              <mdui-collapse-item>
+                <mdui-button slot="header" variant="text" data-i18n="promptPageTranslate">整页翻译</mdui-button>
+                <div class="prompt-edit" data-tool="pageTranslate">
+                  <mdui-text-field rows="4" data-i18n-label="promptSystem"></mdui-text-field>
+                  <mdui-text-field rows="8" data-i18n-label="promptUser"></mdui-text-field>
+                  <mdui-button variant="text" class="prompt-reset" icon="restart_alt" data-i18n="resetPrompt">恢复默认</mdui-button>
+                </div>
+              </mdui-collapse-item>
+            </mdui-collapse>
+            </div>
+            </mdui-card>
+          </div>
+        </mdui-tab-panel>
+      </mdui-tabs>
+    </div>
+    <script src="../sidepanel/index.js"></script>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+/* Material Icons (Google Fonts, self-hosted for offline extension use).
+   Families match mdui-icon's font-family names: "Material Icons" (filled)
+   and "Material Icons Outlined". */
+@font-face {
+  font-family: 'Material Icons';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('./fonts/material-icons-filled.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Material Icons Outlined';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('./fonts/material-icons-outlined.woff2') format('woff2');
+}

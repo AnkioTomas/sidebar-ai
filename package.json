@@ -1,0 +1,28 @@
+{
+  "name": "sidebar-ai",
+  "version": "1.0.0",
+  "description": "Chrome side panel extension - translate, summarize and ask any webpage via any OpenAI-compatible gateway",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs",
+    "pack": "node scripts/pack.mjs"
+  },
+  "dependencies": {
+    "@mdui/icons": "^1.0.4",
+    "@mozilla/readability": "^0.6.0",
+    "mdui": "^2.1.5",
+    "penna-markdown": "^0.2.8"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "esbuild": "^0.28.2",
+    "puppeteer-core": "^26.3.0",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  },
+  "private": true
+}

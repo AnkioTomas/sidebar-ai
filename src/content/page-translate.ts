@@ -1,19 +1,19 @@
-// Whole-page translation: readability-filtered paragraphs → tagged stream → inline blocks.
-import { Readability } from '@mozilla/readability';
+// Whole-page translation: every visible text run → tagged stream → inline blocks.
+// Units are Text nodes, so inline UI text (links, buttons, spans, cells)
+// translates alongside paragraphs. A MutationObserver re-applies translations
+// after SPA re-renders clobber them and picks up nodes rendered late.
 import type { ChatStream } from '../shared/stream.js';
 import { TagStream } from '../shared/tagstream.js';
 import type { PageTranslateMode, Paragraph } from '../shared/types.js';
 
-const TARGET_SELECTOR = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, td, th, dd, figcaption';
-const BATCH_PARAGRAPHS = 25;
+const BATCH_UNITS = 25;
 const BATCH_CHARS = 6000;
 const TRANS_CLASS = 'sai-trans';
+const SKIP_SEL = 'script, style, noscript, textarea, template, .sai-root, .sai-trans';
 
-interface Para {
-  idx: number;
-  tag: string;
+interface Unit {
+  node: Text;
   text: string;
-  el: Element;
 }
 
 export type TranslateState = 'idle' | 'running' | 'done' | 'error';
@@ -25,56 +25,65 @@ export interface PageTranslateHooks {
   onState(state: TranslateState, message?: string): void;
 }
 
-/**
- * Extracts article paragraphs, translates them in batches through the
- * gateway tag protocol and injects each result after its source paragraph.
- */
+/** TagStream blocks carry escaped html; inline injection needs plain text. */
+function decodeHtml(html: string): string {
+  const el = document.createElement('div');
+  el.innerHTML = html;
+  return el.textContent ?? '';
+}
+
+/** Keep the source node's edge whitespace around a translation. */
+function pad(raw: string, translated: string): string {
+  const lead = raw.slice(0, raw.length - raw.trimStart().length);
+  const tail = raw.slice(raw.trimEnd().length);
+  return lead + translated + tail;
+}
+
 export class PageTranslator {
-  private paras: Para[] = [];
-  private byIdx = new Map<number, Para>();
-  private originals = new Map<number, string>();
   private mode: PageTranslateMode = 'bilingual';
-  private reverted = false;
-  private readonly translations = new Map<number, { tag: string; html: string }>();
+  private readonly translated = new Map<Text, string>();
+  private readonly originals = new Map<Text, string>();
+  private readonly spans = new Map<Text, HTMLElement>();
   private current: ChatStream | null = null;
+  private factory: StreamFactory | null = null;
+  private target = '';
   private cancelled = false;
+  private failed = false;
+  private reverted = false;
+  private passing = false;
+  private dirty = false;
   private total = 0;
+  private observer: MutationObserver | null = null;
+  private obsTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly hooks: PageTranslateHooks) {}
 
-  hasTranslations(): boolean {
-    return this.translations.size > 0;
-  }
-
-  /** Re-collect paragraphs and translate everything. */
+  /** Re-collect every visible text run and translate them. */
   async run(createStream: StreamFactory, target: string, mode: PageTranslateMode): Promise<void> {
     this.mode = mode;
     this.cancelled = false;
+    this.failed = false;
+    this.factory = createStream;
+    this.target = target;
     this.clearBlocks();
-    this.translations.clear();
-    this.collect();
-    if (this.paras.length === 0) {
-      this.hooks.onState('error', 'no-paragraphs');
-      return;
-    }
-    this.total = this.paras.length;
-    this.hooks.onProgress(0, this.total);
+    this.translated.clear();
+    this.total = 0;
+    this.watch();
+    this.hooks.onProgress(0, 0);
     this.hooks.onState('running');
-
-    for (const batch of this.batches()) {
-      if (this.cancelled) return;
-      const ok = await this.translateBatch(batch, createStream, target);
-      if (!ok || this.cancelled) return;
-    }
-    if (!this.cancelled) this.hooks.onState('done');
+    await this.pass(true);
+    if (!this.cancelled && !this.failed) this.hooks.onState('done');
   }
 
   cancel(): void {
     this.cancelled = true;
     this.current?.cancel();
     this.current = null;
+    this.observer?.disconnect();
+    this.observer = null;
+    clearTimeout(this.obsTimer);
     this.clearBlocks();
-    this.translations.clear();
+    this.translated.clear();
     this.hooks.onState('idle');
   }
 
@@ -82,12 +91,9 @@ export class PageTranslator {
   toggle(): boolean {
     if (this.mode === 'replace') {
       this.reverted = !this.reverted;
-      for (const [idx, saved] of this.translations) {
-        const para = this.byIdx.get(idx);
-        if (!para) continue;
-        para.el.innerHTML = this.reverted
-          ? (this.originals.get(idx) ?? saved.html)
-          : saved.html;
+      for (const [node, text] of this.translated) {
+        const raw = this.originals.get(node);
+        if (raw !== undefined && node.isConnected) node.nodeValue = this.reverted ? raw : pad(raw, text);
       }
       return this.reverted;
     }
@@ -95,53 +101,83 @@ export class PageTranslator {
   }
 
   private clearBlocks(): void {
-    document.querySelectorAll(`.${TRANS_CLASS}`).forEach((el) => el.remove());
-    for (const [idx, html] of this.originals) {
-      const para = this.byIdx.get(idx);
-      if (para) para.el.innerHTML = html;
-    }
-    document.body.classList.remove('sai-trans-hidden');
+    for (const span of this.spans.values()) span.remove();
+    for (const [node, html] of this.originals) if (node.isConnected) node.nodeValue = html;
+    this.spans.clear();
     this.originals.clear();
-    this.byIdx.clear();
     this.reverted = false;
   }
 
-  /** Tag candidates on the live DOM, clone, keep what Readability selected. */
-  private collect(): void {
-    const candidates = new Map<number, Para>();
-    document.querySelectorAll(TARGET_SELECTOR).forEach((el, i) => {
-      const text = (el.textContent ?? '').trim();
-      if (text.length === 0) return;
-      el.setAttribute('data-sai-idx', String(i));
-      candidates.set(i, { idx: i, tag: el.tagName.toLowerCase(), text, el });
-    });
-
-    let kept: Para[] = [];
-    try {
-      const reader = new Readability(document.cloneNode(true) as Document, { charThreshold: 0 });
-      const article = reader.parse();
-      if (article?.content) {
-        const doc = new DOMParser().parseFromString(article.content, 'text/html');
-        doc.querySelectorAll('[data-sai-idx]').forEach((el) => {
-          const para = candidates.get(Number(el.getAttribute('data-sai-idx')));
-          if (para) kept.push(para);
-        });
-      }
-    } catch {
-      kept = [];
-    }
-    this.paras = kept.length > 0 ? kept : [...candidates.values()];
-    this.byIdx.clear();
-    for (const p of this.paras) this.byIdx.set(p.idx, p);
+  // --- DOM watching: re-apply after re-renders, translate nodes rendered late ---
+  private watch(): void {
+    this.observer?.disconnect();
+    this.observer = new MutationObserver(() => this.schedulePass());
+    this.observer.observe(document.documentElement, { childList: true, subtree: true });
   }
 
-  private *batches(): Generator<Para[]> {
-    let batch: Para[] = [];
+  private schedulePass(): void {
+    if (this.cancelled) return;
+    this.dirty = true;
+    clearTimeout(this.obsTimer);
+    this.obsTimer = setTimeout(() => {
+      this.dirty = false;
+      void this.pass(false);
+    }, 400);
+  }
+
+  /** Visible text runs without a translation yet: everything on the first pass. */
+  private collect(): Unit[] {
+    const visibleCache = new Map<Element, boolean>();
+    const units: Unit[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode() as Text | null;
+    while (node) {
+      const raw = node.nodeValue ?? '';
+      const text = raw.trim();
+      const parent = node.parentElement;
+      if (text && parent) {
+        let visible = visibleCache.get(parent);
+        if (visible === undefined) {
+          visible = !parent.closest(SKIP_SEL) && parent.getClientRects().length > 0;
+          visibleCache.set(parent, visible);
+        }
+        if (visible && !this.translated.has(node)) units.push({ node, text });
+      }
+      node = walker.nextNode() as Text | null;
+    }
+    return units;
+  }
+
+  /** Re-apply translations a re-render clobbered and rebuild lost bilingual spans. */
+  private revive(): void {
+    for (const [node, text] of [...this.translated]) {
+      if (!node.isConnected) {
+        this.translated.delete(node);
+        continue;
+      }
+      const raw = this.originals.get(node);
+      if (this.mode === 'replace') {
+        if (raw !== undefined && node.nodeValue !== (this.reverted ? raw : pad(raw, text))) {
+          node.nodeValue = this.reverted ? raw : pad(raw, text);
+        }
+      } else if (!this.spans.get(node)?.isConnected) {
+        const span = document.createElement('span');
+        span.className = TRANS_CLASS;
+        node.after(span);
+        this.spans.set(node, span);
+        span.textContent = text;
+      }
+    }
+    for (const [node, span] of [...this.spans]) if (!span.isConnected) this.spans.delete(node);
+  }
+
+  private *batches(units: Unit[]): Generator<Unit[]> {
+    let batch: Unit[] = [];
     let chars = 0;
-    for (const para of this.paras) {
-      batch.push(para);
-      chars += para.text.length;
-      if (batch.length >= BATCH_PARAGRAPHS || chars >= BATCH_CHARS) {
+    for (const unit of units) {
+      batch.push(unit);
+      chars += unit.text.length;
+      if (batch.length >= BATCH_UNITS || chars >= BATCH_CHARS) {
         yield batch;
         batch = [];
         chars = 0;
@@ -150,7 +186,30 @@ export class PageTranslator {
     if (batch.length > 0) yield batch;
   }
 
-  private translateBatch(batch: Para[], createStream: StreamFactory, target: string): Promise<boolean> {
+  private async pass(full: boolean): Promise<void> {
+    if (this.passing || this.cancelled) return;
+    this.passing = true;
+    try {
+      this.revive();
+      const units = this.collect();
+      if (units.length === 0) {
+        if (full) this.failed = true;
+        return;
+      }
+      this.total += units.length;
+      this.hooks.onProgress(this.translated.size, this.total);
+      for (const batch of this.batches(units)) {
+        if (this.cancelled) return;
+        const ok = await this.translateBatch(batch);
+        if (!ok || this.cancelled) return;
+      }
+    } finally {
+      this.passing = false;
+      if (this.dirty && this.observer) this.schedulePass();
+    }
+  }
+
+  private translateBatch(batch: Unit[]): Promise<boolean> {
     return new Promise((resolve) => {
       const tagStream = new TagStream();
       let settled = false;
@@ -160,42 +219,47 @@ export class PageTranslator {
         this.current = null;
         resolve(ok && !this.cancelled);
       };
-      const paragraphs: Paragraph[] = batch.map((p) => ({ idx: p.idx, tag: p.tag, text: p.text }));
-      const stream = createStream(paragraphs, target);
+      const paragraphs: Paragraph[] = batch.map((unit, i) => ({ idx: i, tag: 'span', text: unit.text }));
+      const stream = (this.factory as StreamFactory)(paragraphs, this.target);
       this.current = stream;
       stream.onChunk((chunk) => {
-        for (const block of tagStream.push(chunk)) {
-          this.inject(block, batch);
-          this.hooks.onProgress(this.translations.size, this.total);
-        }
+        for (const block of tagStream.push(chunk)) this.apply(batch, block);
+        this.hooks.onProgress(this.translated.size, this.total);
       });
       stream.promise
         .then(() => {
-          for (const block of tagStream.flush()) this.inject(block, batch);
-          this.hooks.onProgress(this.translations.size, this.total);
+          for (const block of tagStream.flush()) this.apply(batch, block);
+          this.hooks.onProgress(this.translated.size, this.total);
           finish(true);
         })
         .catch(() => {
-          if (!this.cancelled) this.hooks.onState('error', 'stream-failed');
+          if (!this.cancelled) {
+            this.failed = true;
+            this.hooks.onState('error', 'stream-failed');
+          }
           finish(false);
         });
     });
   }
 
-  private inject(block: { idx: number; tag: string; html: string }, batch: Para[]): void {
-    const para = batch.find((p) => p.idx === block.idx);
-    if (!para) return;
-    this.translations.set(block.idx, { tag: block.tag, html: block.html });
+  private apply(batch: Unit[], block: { idx: number; html: string }): void {
+    const unit = batch[block.idx];
+    if (!unit || !unit.node.isConnected) return;
+    const text = decodeHtml(block.html);
+    this.translated.set(unit.node, text);
     if (this.mode === 'replace') {
-      if (!this.originals.has(block.idx)) this.originals.set(block.idx, para.el.innerHTML);
-      para.el.innerHTML = block.html;
-      return;
+      const raw = unit.node.nodeValue ?? '';
+      if (!this.originals.has(unit.node)) this.originals.set(unit.node, raw);
+      unit.node.nodeValue = pad(raw, text);
+    } else {
+      let span = this.spans.get(unit.node);
+      if (!span || !span.isConnected) {
+        span = document.createElement('span');
+        span.className = TRANS_CLASS;
+        unit.node.after(span);
+        this.spans.set(unit.node, span);
+      }
+      span.textContent = text;
     }
-    para.el.parentElement?.querySelector(`.${TRANS_CLASS}[data-sai-idx="${block.idx}"]`)?.remove();
-    const el = document.createElement(block.tag);
-    el.className = TRANS_CLASS;
-    el.setAttribute('data-sai-idx', String(block.idx));
-    el.innerHTML = block.html;
-    para.el.after(el);
   }
 }

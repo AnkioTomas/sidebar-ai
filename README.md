@@ -1,5 +1,7 @@
 # Sidebar AI
 
+![Sidebar AI](static/logo.png)
+
 Chrome 侧边栏 AI 扩展:选中文本即时翻译/总结/提问,整页翻译,提问会话按标签页隔离。接入任意 OpenAI 兼容网关(Ollama、OpenClaw、LM Studio 等)。
 
 - UI:mdui 2(Material You Web Components)

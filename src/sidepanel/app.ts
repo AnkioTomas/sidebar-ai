@@ -717,6 +717,8 @@ export async function startApp(): Promise<void> {
 
   trView = createMarkdownView(appRoot, trOut);
   sumView = createMarkdownView(appRoot, sumOut);
+  mdViews.set(trOut, trView);
+  mdViews.set(sumOut, sumView);
 
   applyTheme();
   applyI18n(document.body, lang);

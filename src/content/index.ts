@@ -242,8 +242,7 @@ let pageTranslator: PageTranslator | null = null;
 function ensureMdView(): MarkdownView {
   if (!mdView) {
     mdView = createMarkdownView(root, popupBody);
-    mdView.setDark(matchMedia('(prefers-color-scheme: dark)').matches);
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => mdView?.setDark(e.matches));
+    mdView.setDark(resolvedDark());
   }
   return mdView;
 }
